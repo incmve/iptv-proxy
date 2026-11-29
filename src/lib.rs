@@ -129,7 +129,32 @@ pub fn router(state: Shared) -> Router {
             "/streaming/timeshift.php",
             get(catchup::query_style).post(catchup::query_style),
         )
+        .layer(axum::middleware::from_fn(log_rejected))
         .with_state(state)
+}
+
+/// Log every rejected login (wrong proxy username/password) with the client
+/// IP and the endpoint. Only the first path segment is logged: stream paths
+/// carry the credentials that were tried.
+async fn log_rejected(req: axum::extract::Request, next: axum::middleware::Next) -> Response {
+    let ip = req
+        .extensions()
+        .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
+        .map(|c| c.0.ip().to_string())
+        .unwrap_or_else(|| "?".into());
+    let endpoint = req
+        .uri()
+        .path()
+        .trim_start_matches('/')
+        .split('/')
+        .next()
+        .unwrap_or("")
+        .to_string();
+    let resp = next.run(req).await;
+    if resp.status() == StatusCode::UNAUTHORIZED {
+        tracing::warn!("rejected {ip}: wrong proxy username or password on /{endpoint}");
+    }
+    resp
 }
 
 /// Liveness only: never touches the provider, so the Docker healthcheck can't
