@@ -32,6 +32,7 @@ pub struct Provider {
     pub port: AtomicUsize,
     pub get_php_hits: AtomicUsize,
     pub xmltv_hits: AtomicUsize,
+    pub xmltv_empty_first: std::sync::atomic::AtomicBool,
     /// Live TS upstream connections currently open, and opened in total.
     pub live_open: AtomicUsize,
     pub live_opened_total: AtomicUsize,
@@ -87,6 +88,15 @@ async fn player_api(
             );
             json(format!("[{}]", vec![item; 5000].join(",")))
         }
+        // Compressed with a proper Content-Encoding header.
+        Some("get_gzipped") => (
+            [
+                (header::CONTENT_TYPE, "application/json"),
+                (header::CONTENT_ENCODING, "gzip"),
+            ],
+            gzip(format!(r#"{{"cover":"{o}\/images\/z.png","ok":true}}"#).as_bytes()),
+        )
+            .into_response(),
         Some(other) => json(format!(r#"{{"echo":"{other}"}}"#)),
     }
 }
@@ -120,7 +130,11 @@ async fn xmltv(
     if !creds_ok(&q) {
         return StatusCode::FORBIDDEN.into_response();
     }
-    p.xmltv_hits.fetch_add(1, Ordering::SeqCst);
+    let n = p.xmltv_hits.fetch_add(1, Ordering::SeqCst);
+    if p.xmltv_empty_first.load(Ordering::SeqCst) && n == 0 {
+        // A provider hiccup: 200 with an empty body.
+        return ([(header::CONTENT_TYPE, "application/xml")], "").into_response();
+    }
     let mut s = String::from("<?xml version=\"1.0\"?><tv>");
     for i in 0..20000 {
         s.push_str(&format!(
@@ -128,7 +142,19 @@ async fn xmltv(
         ));
     }
     s.push_str("</tv>");
-    ([(header::CONTENT_TYPE, "application/xml")], s).into_response()
+    // Like the real provider: a gzip file, no Content-Encoding header.
+    (
+        [(header::CONTENT_TYPE, "application/xml")],
+        gzip(s.as_bytes()),
+    )
+        .into_response()
+}
+
+pub fn gzip(data: &[u8]) -> Vec<u8> {
+    use std::io::Write;
+    let mut e = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    e.write_all(data).unwrap();
+    e.finish().unwrap()
 }
 
 struct LiveGuard(Arc<Provider>);

@@ -213,3 +213,21 @@ async fn safe_hosts_setting_keeps_listed_hosts_direct() {
     assert_eq!(v[0]["backdrop"], "https://image.tmdb.org/t/p/w600/b.jpg");
     assert!(v[0]["stream_icon"].as_str().unwrap().contains("/resource/"));
 }
+
+#[tokio::test]
+async fn gzip_content_encoding_is_unpacked_and_rewritten() {
+    let e = setup().await;
+    let r = e
+        .client
+        .get(format!(
+            "{}/player_api.php?username={USER}&password={PASS}&action=get_gzipped",
+            e.base
+        ))
+        .send()
+        .await
+        .unwrap();
+    assert!(r.headers().get("content-encoding").is_none());
+    let v: Value = serde_json::from_str(&r.text().await.unwrap()).unwrap();
+    assert_eq!(v["ok"], true);
+    assert!(v["cover"].as_str().unwrap().contains("/resource/"));
+}

@@ -37,7 +37,7 @@ pub async fn player_api(State(st): State<Shared>, params: Params) -> Response {
     if action.is_empty() {
         login(&st, resp).await
     } else {
-        rewritten(&st, resp)
+        rewritten(&st, resp).await
     }
 }
 
@@ -52,16 +52,18 @@ pub fn unauthorized() -> Response {
 }
 
 /// Relay a text answer with provider URLs/credentials swapped for the proxy's.
-pub fn rewritten(st: &Shared, resp: reqwest::Response) -> Response {
+pub async fn rewritten(st: &Shared, resp: reqwest::Response) -> Response {
     let status = resp.status();
     let mut hdrs = headers::client_response(resp.headers());
-    // The length changes when URLs are rewritten.
+    // The length changes when URLs are rewritten, and a gzip body is
+    // unpacked here.
     hdrs.remove(header::CONTENT_LENGTH);
+    hdrs.remove(header::CONTENT_ENCODING);
     // Foreign URLs -> /resource first (it needs the original URLs), then the
     // provider stream URLs/credentials -> proxy.
     let body = Body::from_stream(
         st.rewriter
-            .rewrite_stream(st.links.rewrite_stream(resp.bytes_stream())),
+            .rewrite_stream(st.links.rewrite_stream(crate::decode::body(resp).await)),
     );
     let mut out = Response::new(body);
     *out.status_mut() = status;
@@ -75,7 +77,7 @@ pub fn rewritten(st: &Shared, resp: reqwest::Response) -> Response {
 async fn login(st: &Shared, resp: reqwest::Response) -> Response {
     let status = resp.status();
     let ctype = resp.headers().get(header::CONTENT_TYPE).cloned();
-    let body = match read_limited(resp, MAX_LOGIN).await {
+    let body = match crate::decode::read_limited(resp, MAX_LOGIN).await {
         Some(b) => b,
         None => return stream::Unreachable.into_response(),
     };
@@ -120,17 +122,6 @@ async fn login(st: &Shared, resp: reqwest::Response) -> Response {
         HeaderValue::from_static("application/json"),
     );
     r
-}
-
-async fn read_limited(mut resp: reqwest::Response, max: usize) -> Option<Vec<u8>> {
-    let mut buf = Vec::new();
-    while let Some(chunk) = resp.chunk().await.ok()? {
-        buf.extend_from_slice(&chunk);
-        if buf.len() > max {
-            return None;
-        }
-    }
-    Some(buf)
 }
 
 impl crate::AppState {

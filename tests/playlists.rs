@@ -193,3 +193,68 @@ async fn playlists_need_proxy_credentials() {
         assert_eq!(r.status(), 401, "{p}");
     }
 }
+
+/// The real provider sends its EPG as a gzip file (found on 2026-11-29: the
+/// proxy passed the packed bytes on and TiviMate showed no EPG).
+#[tokio::test]
+async fn gzipped_epg_is_unpacked() {
+    let e = setup().await;
+    let r = e
+        .client
+        .get(format!(
+            "{}/xmltv.php?username={USER}&password={PASS}",
+            e.base
+        ))
+        .send()
+        .await
+        .unwrap();
+    assert!(r.headers().get("content-encoding").is_none());
+    let text = r.text().await.unwrap();
+    assert!(
+        text.starts_with("<?xml"),
+        "not unpacked: {:?}",
+        &text.as_bytes()[..8.min(text.len())]
+    );
+    assert_eq!(text.matches("<programme").count(), 20000);
+    // And the cached copy is unpacked too.
+    let again = e
+        .client
+        .get(format!(
+            "{}/xmltv.php?username={USER}&password={PASS}",
+            e.base
+        ))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(again.text().await.unwrap(), text);
+}
+
+#[tokio::test]
+async fn empty_epg_is_not_cached() {
+    let e = setup().await;
+    e.prov.xmltv_empty_first.store(true, Ordering::SeqCst);
+    let url = format!("{}/xmltv.php?username={USER}&password={PASS}", e.base);
+    assert!(
+        e.client
+            .get(&url)
+            .send()
+            .await
+            .unwrap()
+            .text()
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    // The provider recovers: the next request must reach it, not an empty cache.
+    let text = e
+        .client
+        .get(&url)
+        .send()
+        .await
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+    assert!(text.ends_with("</tv>"));
+    assert_eq!(e.prov.xmltv_hits.load(Ordering::SeqCst), 2);
+}

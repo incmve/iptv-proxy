@@ -270,6 +270,7 @@ async fn rewrite_response(
     let status = resp.status();
     let mut hdrs = headers::client_response(resp.headers());
     hdrs.remove(header::CONTENT_LENGTH);
+    hdrs.remove(header::CONTENT_ENCODING);
 
     if !status.is_success() {
         let mut r = Response::new(Body::from_stream(resp.bytes_stream()));
@@ -278,7 +279,7 @@ async fn rewrite_response(
         return r;
     }
 
-    let body = match read_limited(resp, MAX_PLAYLIST).await {
+    let body = match crate::decode::read_limited(resp, MAX_PLAYLIST).await {
         Some(b) => b,
         None => return stream::Unreachable.into_response(),
     };
@@ -365,17 +366,6 @@ fn same_origin(a: &Url, b: &Url) -> bool {
     a.scheme() == b.scheme()
         && a.host_str() == b.host_str()
         && a.port_or_known_default() == b.port_or_known_default()
-}
-
-async fn read_limited(mut resp: reqwest::Response, max: usize) -> Option<Vec<u8>> {
-    let mut buf = Vec::new();
-    while let Some(chunk) = resp.chunk().await.ok()? {
-        buf.extend_from_slice(&chunk);
-        if buf.len() > max {
-            return None;
-        }
-    }
-    Some(buf)
 }
 
 impl AppState {

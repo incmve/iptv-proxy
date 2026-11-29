@@ -7,6 +7,7 @@ pub mod auth;
 pub mod cache;
 pub mod catchup;
 pub mod config;
+pub mod decode;
 pub mod headers;
 pub mod live;
 pub mod resource;

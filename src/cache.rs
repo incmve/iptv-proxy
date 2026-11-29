@@ -142,12 +142,12 @@ async fn cached(
     };
     let status = resp.status();
     if !status.is_success() {
-        return api::rewritten(st, resp);
+        return api::rewritten(st, resp).await;
     }
 
     let body = st
         .rewriter
-        .rewrite_stream(st.links.rewrite_stream(resp.bytes_stream()));
+        .rewrite_stream(st.links.rewrite_stream(crate::decode::body(resp).await));
     let body: Body = match lock {
         Some(guard) => match tee(body, path, guard).await {
             Ok(s) => Body::from_stream(s),
@@ -207,6 +207,7 @@ where
 
     let state = TeeState {
         body,
+        written: 0,
         file: Some(file),
         part: part.clone(),
         path,
@@ -219,6 +220,7 @@ where
         }
         match s.body.next().await {
             Some(Ok(chunk)) => {
+                s.written += chunk.len() as u64;
                 if let Some(f) = s.file.as_mut()
                     && f.write_all(&chunk).await.is_err()
                 {
@@ -236,7 +238,9 @@ where
             }
             None => {
                 if let Some(mut f) = s.file.take() {
-                    let ok = f.flush().await.is_ok() && f.sync_all().await.is_ok();
+                    // Never cache an empty answer (a provider hiccup would
+                    // otherwise stick for the whole cache time).
+                    let ok = s.written > 0 && f.flush().await.is_ok() && f.sync_all().await.is_ok();
                     drop(f);
                     if ok {
                         let _ = tokio::fs::rename(&s.part, &s.path).await;
@@ -252,6 +256,8 @@ where
 
 struct TeeState<S> {
     body: Tee<S>,
+    /// Bytes written to the cache file; an empty answer is never cached.
+    written: u64,
     file: Option<tokio::fs::File>,
     part: PathBuf,
     path: PathBuf,
