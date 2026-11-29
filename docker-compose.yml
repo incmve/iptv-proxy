@@ -53,7 +53,7 @@ services:
     environment:
       M3U_URL: ${M3U_URL}
       PORT: 8080
-      HOSTNAME: ${HOSTNAME:-iptvproxy}
+      HOSTNAME: ${HOSTNAME}
       GIN_MODE: release
       USER: ${PROXY_USER}
       PASSWORD: ${PROXY_PASSWORD}
@@ -80,7 +80,7 @@ services:
     environment:
       M3U_URL: ${M3U_URL}
       PORT: 8081
-      HOSTNAME: ${HOSTNAME:-iptvproxy}
+      HOSTNAME: ${HOSTNAME}
       USER: ${PROXY_USER}
       PASSWORD: ${PROXY_PASSWORD}
       LOG_LEVEL: info

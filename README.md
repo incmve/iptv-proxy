@@ -39,9 +39,25 @@ both behind Gluetun.
 
 ## Configuration
 
-Same environment variables as the Go version; see [.env.example](.env.example).
-New: `PROVIDER_USER_AGENT`, `SHARE_LIVE_STREAMS`, `XMLTV_CACHE_MINUTES`,
-`CACHE_DIR`, `VOD_THROTTLE_KBPS`, `READ_IDLE_TIMEOUT`, `SAFE_HOSTS`, `LOG_LEVEL`.
+Required (from `.env`, see [.env.example](.env.example)): `M3U_URL`, `USER`,
+`PASSWORD`, `HOSTNAME`, `PORT`.
+
+Optional, set in `docker-compose.yml`:
+
+| Setting | Default | What |
+|---|---|---|
+| `SHARE_LIVE_STREAMS` | `true` | Same live channel on two devices = one provider connection |
+| `SAFE_HOSTS` | empty | Domains players may load directly; empty = everything over the VPN |
+| `XMLTV_CACHE_MINUTES` | `60` | EPG cache, 0 = off |
+| `M3U_CACHE_EXPIRATION` | `1` | get.php cache in hours, 0 = off |
+| `CACHE_DIR` | temp dir | Where the cache lives |
+| `VOD_THROTTLE_KBPS` | `0` | Max speed per movie, 0 = off |
+| `READ_IDLE_TIMEOUT` | `30` | Seconds before giving up on API/EPG/live answers |
+| `PROVIDER_USER_AGENT` | `iptv-proxy` | User-Agent for API calls |
+| `ADVERTISED_PORT` | `PORT` | Port written into links |
+| `HTTPS` | `false` | Write https:// links |
+| `M3U_FILE_NAME` | `iptv.m3u` | Name of the playlist endpoint |
+| `LOG_LEVEL` | `info` | error, warn, info, debug |
 
 ## Commands
 
