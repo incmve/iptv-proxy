@@ -20,7 +20,7 @@ side-by-side test against the real provider (milestone 7).
 | VOD: `/movie/…`, `/series/…` (Range, HEAD) | done |
 | `player_api.php` pass-through (all fields reach the client) | done |
 | Live TS, HLS (302 and 200), `/hls`, `/hlsr`, `/play` | done |
-| Shared live streams (one provider connection per channel) | done |
+| Shared live streams (one provider connection per channel) | done, off by default |
 | `get.php`, `/iptv.m3u`, `xmltv.php` (streamed, cached) | done |
 | Catch-up (path + query style) | done |
 | VOD throttle (optional) | done |
@@ -43,11 +43,11 @@ Required (from `.env`, see [.env.example](.env.example)): `M3U_URL`, `USER`,
 `PASSWORD`, `ADVERTISED_HOST` (IP or name players use; the Go name `HOSTNAME`
 still works), `PORT`.
 
-Optional, set in `docker-compose.yml`:
+Optional, set in `docker-compose.yml` (`SHARE_LIVE_STREAMS` also via `.env`):
 
 | Setting | Default | What |
 |---|---|---|
-| `SHARE_LIVE_STREAMS` | `true` | Same live channel on two devices = one provider connection |
+| `SHARE_LIVE_STREAMS` | `false` | Same live channel on two devices = one provider connection; set `true` in `.env` |
 | `SAFE_HOSTS` | empty | Domains players may load directly; empty = everything over the VPN |
 | `XMLTV_CACHE_MINUTES` | `60` | EPG cache, 0 = off |
 | `M3U_CACHE_EXPIRATION` | `1` | get.php cache in hours, 0 = off |

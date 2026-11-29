@@ -85,7 +85,7 @@ services:
       PASSWORD: ${PROXY_PASSWORD}
       LOG_LEVEL: info
       TZ: Europe/Amsterdam
-      SHARE_LIVE_STREAMS: "true"
+      SHARE_LIVE_STREAMS: ${SHARE_LIVE_STREAMS:-false}
       XMLTV_CACHE_MINUTES: 60
       CACHE_DIR: /cache
       VOD_THROTTLE_KBPS: 0

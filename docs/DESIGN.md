@@ -115,8 +115,10 @@ shared HLS segment cache, HDHomeRun.
 
 ## Shared live streams
 
-Two players on the same live channel share one provider connection, so the
-second one doesn't use the second provider slot.
+**Off by default**; `SHARE_LIVE_STREAMS=true` (in `.env`) turns it on. When
+on, two players on the same live channel share one provider connection, so
+the second one doesn't use the second provider slot. When off, live channels
+are relayed directly, like movies.
 
 - **MPEG-TS live only** (`/live/…/{id}.ts`, `/{u}/{p}/{id}`). Not HLS (needs a
   segment cache), not VOD/catch-up (every player is at its own position).
@@ -145,7 +147,7 @@ second one doesn't use the second provider slot.
       rewrite, streaming URL/credential rewrite (also PHP-escaped `\/`).
 - [x] **3. Live + HLS:** `/live`, `/{u}/{p}/{id}`, `/play`, `/hls`, `/hlsr`,
       m3u8 rewrite, the 200 fix, query tokens passed on.
-- [x] **4. Shared live streams** (MPEG-TS), see above. `SHARE_LIVE_STREAMS`.
+- [x] **4. Shared live streams** (MPEG-TS), see above. Off by default, `SHARE_LIVE_STREAMS=true`.
 - [x] **5. EPG + playlists:** streamed `xmltv.php`, `get.php`,
       `/{M3U_FILE_NAME}`, disk cache with tee (one download per key).
 - [x] **6. Catch-up:** path and query styles.

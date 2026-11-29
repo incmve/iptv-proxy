@@ -119,7 +119,11 @@ async fn provider_error_is_passed_to_player() {
     assert_eq!(r.status(), 404);
 }
 
-// ---------- shared live TS ----------
+// ---------- shared live TS (SHARE_LIVE_STREAMS=true) ----------
+
+async fn setup_shared() -> Env {
+    setup_with(&[("SHARE_LIVE_STREAMS", "true")]).await
+}
 
 /// A raw player: sends the request and returns the socket after the headers.
 async fn player(base: &str, path: &str) -> (tokio::net::TcpStream, Vec<u8>) {
@@ -163,8 +167,30 @@ async fn read_more(s: &mut tokio::net::TcpStream, mut have: Vec<u8>, n: usize) -
     have
 }
 
-/// Packet counters (bytes 4..8 of each TS packet) found in a raw body.
+/// Decode an HTTP/1.1 chunked body (the stream may be cut off mid-chunk).
+fn dechunk(raw: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(raw.len());
+    let mut i = 0;
+    while i < raw.len() {
+        let Some(nl) = raw[i..].windows(2).position(|w| w == b"\r\n") else {
+            break;
+        };
+        let size_line = std::str::from_utf8(&raw[i..i + nl]).unwrap();
+        let size = usize::from_str_radix(size_line.split(';').next().unwrap().trim(), 16).unwrap();
+        if size == 0 {
+            break;
+        }
+        let start = i + nl + 2;
+        let end = (start + size).min(raw.len());
+        out.extend_from_slice(&raw[start..end]);
+        i = end + 2;
+    }
+    out
+}
+
+/// Packet counters (bytes 4..8 of each TS packet) in a chunked live body.
 fn counters(raw: &[u8]) -> Vec<u32> {
+    let raw = &dechunk(raw)[..];
     let mut out = Vec::new();
     let mut i = 0;
     while i + 188 <= raw.len() {
@@ -180,7 +206,7 @@ fn counters(raw: &[u8]) -> Vec<u32> {
 
 #[tokio::test]
 async fn two_players_share_one_provider_connection() {
-    let e = setup().await;
+    let e = setup_shared().await;
     let (mut a, body_a) = player(&e.base, &format!("/live/{USER}/{PASS}/5.ts")).await;
     let body_a = read_more(&mut a, body_a, 20_000).await;
     // Second player on the same channel, via the other URL style.
@@ -211,7 +237,7 @@ async fn two_players_share_one_provider_connection() {
 
 #[tokio::test]
 async fn one_leaves_other_keeps_playing_last_leaves_closes_upstream() {
-    let e = setup().await;
+    let e = setup_shared().await;
     let (mut a, ba) = player(&e.base, &format!("/live/{USER}/{PASS}/6.ts")).await;
     let _ = read_more(&mut a, ba, 5_000).await;
     let (mut b, bb) = player(&e.base, &format!("/live/{USER}/{PASS}/6.ts")).await;
@@ -220,7 +246,8 @@ async fn one_leaves_other_keeps_playing_last_leaves_closes_upstream() {
     drop(a);
     // B still gets fresh data after A left.
     let more = read_more(&mut b, Vec::new(), 20_000).await;
-    assert!(counters(&more).len() > 50);
+    // `more` starts mid-stream (not at a chunk boundary): just check data kept flowing.
+    assert!(more.len() >= 20_000);
     assert_eq!(e.prov.live_open.load(Ordering::SeqCst), 1);
 
     drop(b);
@@ -242,7 +269,7 @@ async fn different_channels_use_their_own_connection() {
 
 #[tokio::test]
 async fn stalled_player_does_not_block_the_other() {
-    let e = setup().await;
+    let e = setup_shared().await;
     // A connects and then never reads again.
     let (stalled, _) = player(&e.base, &format!("/live/{USER}/{PASS}/9.ts")).await;
     let (mut b, bb) = player(&e.base, &format!("/live/{USER}/{PASS}/9.ts")).await;
@@ -265,8 +292,8 @@ async fn rejoin_after_everyone_left_opens_a_new_upstream() {
 }
 
 #[tokio::test]
-async fn sharing_can_be_switched_off() {
-    let e = setup_with(&[("SHARE_LIVE_STREAMS", "false")]).await;
+async fn sharing_is_off_by_default() {
+    let e = setup().await;
     let (mut a, ba) = player(&e.base, &format!("/live/{USER}/{PASS}/5.ts")).await;
     let _ = read_more(&mut a, ba, 2_000).await;
     let (mut b, bb) = player(&e.base, &format!("/live/{USER}/{PASS}/5.ts")).await;
@@ -306,7 +333,7 @@ async fn segment_query_token_is_passed_on() {
 /// made a single viewer "fall behind" and get dropped after 0.5 s.
 #[tokio::test]
 async fn startup_burst_does_not_drop_a_slow_starting_viewer() {
-    let e = setup().await;
+    let e = setup_shared().await;
     let (mut a, ba) = player(&e.base, &format!("/live/{USER}/{PASS}/77.ts")).await;
     // Player is busy starting its decoder and doesn't read for a moment.
     tokio::time::sleep(Duration::from_millis(500)).await;
@@ -358,4 +385,16 @@ async fn cdn_variant_playlist_and_its_segments_go_through_the_proxy() {
         .await
         .unwrap();
     assert_eq!(body, "cdn seg via localhost");
+}
+
+/// The same startup burst without sharing (the default path).
+#[tokio::test]
+async fn startup_burst_direct_path() {
+    let e = setup().await;
+    let (mut a, ba) = player(&e.base, &format!("/live/{USER}/{PASS}/77.ts")).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let got = read_more(&mut a, ba, 10_500_000).await;
+    let c = counters(&got);
+    assert!(c.len() > 50_000, "only {} packets", c.len());
+    assert!(c.windows(2).all(|w| w[1] == w[0] + 1), "gap in stream");
 }

@@ -77,7 +77,7 @@ pub struct Config {
     /// answer is routed through the proxy, over the VPN.
     pub safe_hosts: Vec<String>,
     /// Share one provider connection per live MPEG-TS channel
-    /// (`SHARE_LIVE_STREAMS`, default on).
+    /// (`SHARE_LIVE_STREAMS`, default off).
     pub share_live: bool,
 }
 
@@ -227,9 +227,7 @@ impl Config {
                     .collect(),
             },
             vod_throttle_kbps: parse_num(get("VOD_THROTTLE_KBPS"), "VOD_THROTTLE_KBPS", 0u64)?,
-            share_live: get("SHARE_LIVE_STREAMS")
-                .map(|v| parse_bool(Some(v)))
-                .unwrap_or(true),
+            share_live: parse_bool(get("SHARE_LIVE_STREAMS")),
         })
     }
 
@@ -389,7 +387,7 @@ mod tests {
             ]
         );
         assert_eq!(c.vod_throttle_kbps, 0);
-        assert!(c.share_live);
+        assert!(!c.share_live, "sharing must be off by default");
         assert!(
             c.safe_hosts.is_empty(),
             "default must send everything over the VPN"
@@ -439,6 +437,21 @@ mod tests {
             cfg(&without).unwrap_err(),
             ConfigError::Missing(_)
         ));
+    }
+
+    #[test]
+    fn sharing_on_only_when_asked() {
+        for (v, want) in [
+            ("true", true),
+            ("1", true),
+            ("false", false),
+            ("", false),
+            ("nonsense", false),
+        ] {
+            let mut e = BASE.to_vec();
+            e.push(("SHARE_LIVE_STREAMS", v));
+            assert_eq!(cfg(&e).unwrap().share_live, want, "{v:?}");
+        }
     }
 
     #[test]
