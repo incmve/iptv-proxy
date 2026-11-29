@@ -192,7 +192,7 @@ mod tests {
         let env: HashMap<&str, &str> = HashMap::from([
             ("USER", "test"),
             ("PASSWORD", "testpassword"),
-            ("HOSTNAME", "iptvproxy"),
+            ("ADVERTISED_HOST", "iptvproxy"),
             ("PORT", "8080"),
             (
                 "M3U_URL",

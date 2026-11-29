@@ -69,6 +69,7 @@ async fn player_disconnect_closes_provider_connection_immediately() {
     let prov_addr = spawn(prov).await;
 
     let env: HashMap<&str, String> = HashMap::from([
+        ("ADVERTISED_HOST", "iptvproxy".into()),
         ("USER", "test".into()),
         ("PASSWORD", "testpassword".into()),
         (

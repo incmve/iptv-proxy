@@ -34,8 +34,9 @@ impl fmt::Debug for Secret {
 pub struct Config {
     /// Port the proxy listens on (`PORT`, default 8080).
     pub port: u16,
-    /// Hostname or IP written into rewritten URLs (`HOSTNAME`).
-    pub hostname: String,
+    /// Name or IP players use to reach the proxy; written into every link
+    /// (`ADVERTISED_HOST`; the Go name `HOSTNAME` is accepted as fallback).
+    pub advertised_host: String,
     /// Port written into rewritten URLs (`ADVERTISED_PORT`, default = `PORT`).
     pub advertised_port: u16,
     /// Write `https://` into rewritten URLs (`HTTPS`).
@@ -169,7 +170,7 @@ impl Config {
 
         Ok(Self {
             port,
-            hostname: get("HOSTNAME").unwrap_or_else(|| "localhost".into()),
+            advertised_host: advertised_host(get("ADVERTISED_HOST"), get("HOSTNAME"))?,
             advertised_port,
             https: parse_bool(get("HTTPS")),
             user,
@@ -235,7 +236,10 @@ impl Config {
     /// `http(s)://hostname:port` as clients should see this proxy.
     pub fn public_base(&self) -> String {
         let scheme = if self.https { "https" } else { "http" };
-        format!("{scheme}://{}:{}", self.hostname, self.advertised_port)
+        format!(
+            "{scheme}://{}:{}",
+            self.advertised_host, self.advertised_port
+        )
     }
 }
 
@@ -277,6 +281,37 @@ fn parse_base_url(s: &str, name: &'static str) -> Result<Url, ConfigError> {
     base.set_query(None);
     base.set_fragment(None);
     Ok(base)
+}
+
+/// `ADVERTISED_HOST`, else the Go-era `HOSTNAME`. Docker sets `HOSTNAME` in
+/// every container to the container's own id (12 hex characters); that value
+/// would silently break every link, so it is refused.
+fn advertised_host(adv: Option<String>, hostname: Option<String>) -> Result<String, ConfigError> {
+    if let Some(h) = adv {
+        return Ok(h);
+    }
+    match hostname {
+        Some(h) if is_docker_id(&h) => Err(ConfigError::Invalid {
+            name: "ADVERTISED_HOST",
+            reason: format!(
+                "not set, and HOSTNAME is {h:?}, which is Docker's container id, not an address players can reach; \
+                 set ADVERTISED_HOST to the proxy's IP or name"
+            ),
+        }),
+        Some(h) => {
+            tracing::warn!("HOSTNAME is deprecated for this setting, use ADVERTISED_HOST");
+            Ok(h)
+        }
+        None => Err(ConfigError::Missing(
+            "ADVERTISED_HOST (the IP or name players use to reach the proxy)",
+        )),
+    }
+}
+
+fn is_docker_id(h: &str) -> bool {
+    h.len() == 12
+        && h.bytes()
+            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
 }
 
 /// Query parameters of `M3U_URL` without the credentials.
@@ -328,6 +363,7 @@ mod tests {
     }
 
     const BASE: &[(&str, &str)] = &[
+        ("ADVERTISED_HOST", "192.168.0.58"),
         ("USER", "test"),
         ("PASSWORD", "testpassword"),
         (
@@ -374,6 +410,38 @@ mod tests {
     }
 
     #[test]
+    fn advertised_host_with_go_fallback_and_docker_id_refused() {
+        let without: Vec<(&str, &str)> = BASE
+            .iter()
+            .copied()
+            .filter(|(k, _)| *k != "ADVERTISED_HOST")
+            .collect();
+        // Go-era name still works.
+        let mut v = without.clone();
+        v.push(("HOSTNAME", "iptvproxy"));
+        assert_eq!(cfg(&v).unwrap().advertised_host, "iptvproxy");
+        // ADVERTISED_HOST wins.
+        let mut v = BASE.to_vec();
+        v.push(("HOSTNAME", "iptvproxy"));
+        assert_eq!(cfg(&v).unwrap().advertised_host, "192.168.0.58");
+        // Docker's automatic HOSTNAME (container id) is refused.
+        let mut v = without.clone();
+        v.push(("HOSTNAME", "3f2a9c1b7d4e"));
+        assert!(matches!(
+            cfg(&v).unwrap_err(),
+            ConfigError::Invalid {
+                name: "ADVERTISED_HOST",
+                ..
+            }
+        ));
+        // Nothing set at all.
+        assert!(matches!(
+            cfg(&without).unwrap_err(),
+            ConfigError::Missing(_)
+        ));
+    }
+
+    #[test]
     fn advertised_port_defaults_to_port() {
         let mut v = BASE.to_vec();
         v.push(("PORT", "8081"));
@@ -409,7 +477,8 @@ mod tests {
 
     #[test]
     fn requires_proxy_credentials() {
-        assert_eq!(cfg(&BASE[1..]).unwrap_err(), ConfigError::Missing("USER"));
+        let v: Vec<(&str, &str)> = BASE.iter().copied().filter(|(k, _)| *k != "USER").collect();
+        assert_eq!(cfg(&v).unwrap_err(), ConfigError::Missing("USER"));
     }
 
     #[test]

@@ -62,7 +62,7 @@ impl Links {
             key: cfg.password.expose().as_bytes().to_vec(),
             safe: cfg.safe_hosts.clone(),
             public: cfg.public_base(),
-            own_host: cfg.hostname.to_ascii_lowercase(),
+            own_host: cfg.advertised_host.to_ascii_lowercase(),
             own_port: cfg.advertised_port,
             provider: cfg.xtream_base_url.clone(),
             pu: cfg.xtream_user.expose().to_string(),
@@ -346,7 +346,7 @@ mod tests {
         let mut env: HashMap<&str, &str> = HashMap::from([
             ("USER", "test"),
             ("PASSWORD", "testpassword"),
-            ("HOSTNAME", "iptvproxy"),
+            ("ADVERTISED_HOST", "iptvproxy"),
             ("PORT", "8081"),
             (
                 "M3U_URL",

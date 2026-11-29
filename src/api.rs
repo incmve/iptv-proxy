@@ -103,7 +103,7 @@ async fn login(st: &Shared, resp: reqwest::Response) -> Response {
     }
     if let Some(si) = v.get_mut("server_info").and_then(Value::as_object_mut) {
         let port = cfg.advertised_port.to_string();
-        si.insert("url".into(), cfg.hostname.clone().into());
+        si.insert("url".into(), cfg.advertised_host.clone().into());
         si.insert("port".into(), port.clone().into());
         si.insert("https_port".into(), port.clone().into());
         si.insert("rtmp_port".into(), port.into());

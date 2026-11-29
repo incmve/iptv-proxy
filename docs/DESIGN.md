@@ -14,7 +14,9 @@ Same job, same URLs, fewer bugs. [tuliprox](https://github.com/euzu/tuliprox)
 
 ## Compatibility contract (must not break)
 
-- Same environment variables as the Go version (`M3U_URL`, `PORT`, `HOSTNAME`,
+- Same environment variables as the Go version (`M3U_URL`, `PORT`, `HOSTNAME`
+  (preferred: `ADVERTISED_HOST`; Docker's automatic container-id `HOSTNAME`
+  is refused),
   `ADVERTISED_PORT`, `HTTPS`, `USER`, `PASSWORD`, `XTREAM_*`,
   `M3U_CACHE_EXPIRATION`, `M3U_FILE_NAME`). Go-only variables are ignored with
   a warning.
@@ -153,8 +155,8 @@ second one doesn't use the second provider slot.
 
 ## Known limits
 
-- `/resource` links are absolute (`http://HOSTNAME:ADVERTISED_PORT/...`) in
-  JSON, playlists and EPG, so players must be able to resolve `HOSTNAME`.
+- `/resource` links are absolute (`http://ADVERTISED_HOST:ADVERTISED_PORT/...`) in
+  JSON, playlists and EPG, so players must be able to reach `ADVERTISED_HOST`.
   Use the proxy's IP if unsure.
 - Changing the proxy password invalidates `/resource` links in lists the
   player has cached; a list refresh fixes it.

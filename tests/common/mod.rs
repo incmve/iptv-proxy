@@ -348,7 +348,7 @@ pub async fn setup_with(extra: &[(&str, &str)]) -> Env {
     let mut env: HashMap<String, String> = HashMap::from([
         ("USER".into(), USER.into()),
         ("PASSWORD".into(), PASS.into()),
-        ("HOSTNAME".into(), "iptvproxy".into()),
+        ("ADVERTISED_HOST".into(), "iptvproxy".into()),
         ("PORT".into(), "8080".into()),
         ("CACHE_DIR".into(), cache.to_string_lossy().into_owned()),
         (

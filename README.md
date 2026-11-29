@@ -40,7 +40,8 @@ both behind Gluetun.
 ## Configuration
 
 Required (from `.env`, see [.env.example](.env.example)): `M3U_URL`, `USER`,
-`PASSWORD`, `HOSTNAME`, `PORT`.
+`PASSWORD`, `ADVERTISED_HOST` (IP or name players use; the Go name `HOSTNAME`
+still works), `PORT`.
 
 Optional, set in `docker-compose.yml`:
 
