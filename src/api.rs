@@ -57,7 +57,12 @@ pub fn rewritten(st: &Shared, resp: reqwest::Response) -> Response {
     let mut hdrs = headers::client_response(resp.headers());
     // The length changes when URLs are rewritten.
     hdrs.remove(header::CONTENT_LENGTH);
-    let body = Body::from_stream(st.rewriter.rewrite_stream(resp.bytes_stream()));
+    // Foreign URLs -> /resource first (it needs the original URLs), then the
+    // provider stream URLs/credentials -> proxy.
+    let body = Body::from_stream(
+        st.rewriter
+            .rewrite_stream(st.links.rewrite_stream(resp.bytes_stream())),
+    );
     let mut out = Response::new(body);
     *out.status_mut() = status;
     *out.headers_mut() = hdrs;
@@ -77,7 +82,9 @@ async fn login(st: &Shared, resp: reqwest::Response) -> Response {
 
     let Ok(mut v) = serde_json::from_slice::<Value>(&body) else {
         // Not JSON (provider error page): relay it, minus credentials.
-        let mut r = Response::new(Body::from(st.rewriter.rewrite_all(&body)));
+        let mut r = Response::new(Body::from(
+            st.rewriter.rewrite_all(&st.links.rewrite_all(&body)),
+        ));
         *r.status_mut() = status;
         if let Some(ct) = ctype {
             r.headers_mut().insert(header::CONTENT_TYPE, ct);

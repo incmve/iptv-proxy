@@ -71,6 +71,11 @@ pub struct Config {
     /// reads itself (API, playlists, EPG, shared live) (`READ_IDLE_TIMEOUT`,
     /// default 30). Never applied to movies/series/catch-up/segments.
     pub read_idle_timeout_secs: u64,
+    /// Hosts clients may contact directly (images on well-known sites).
+    /// Every other URL in an answer is routed through the proxy, so it goes
+    /// over the VPN (`SAFE_HOSTS`, comma-separated; a name also covers its
+    /// subdomains; empty = nothing is safe).
+    pub safe_hosts: Vec<String>,
     /// Share one provider connection per live MPEG-TS channel
     /// (`SHARE_LIVE_STREAMS`, default on).
     pub share_live: bool,
@@ -82,6 +87,26 @@ pub enum ConfigError {
     Missing(&'static str),
     #[error("{name} has an invalid value: {reason}")]
     Invalid { name: &'static str, reason: String },
+}
+
+/// Image hosts clients may load directly (also their subdomains).
+pub const DEFAULT_SAFE_HOSTS: &[&str] = &[
+    "image.tmdb.org",
+    "m.media-amazon.com",
+    "tvmeter.nl",
+    "filmvandaag.nl",
+    "moviemeter.nl",
+    "wikimedia.org",
+    "thetvdb.com",
+    "logos-world.net",
+    "motorsport.com",
+    "s-bol.com",
+    "smartvod.com",
+];
+
+/// Set-but-empty is different from unset (`SAFE_HOSTS=` = nothing is safe).
+fn env_raw(name: &str, get: &impl Fn(&str) -> Option<String>) -> Option<String> {
+    get(name).map(|v| v.trim().to_string())
 }
 
 /// Variables from the Go version that this version deliberately ignores.
@@ -109,6 +134,7 @@ impl Config {
 
     /// Build the config from any key/value source (used by tests).
     pub fn from_lookup(get: impl Fn(&str) -> Option<String>) -> Result<Self, ConfigError> {
+        let get_raw = |k: &str| get(k);
         let get = |k: &str| {
             get(k)
                 .map(|v| v.trim().to_string())
@@ -200,6 +226,19 @@ impl Config {
                     });
                 }
                 n => n,
+            },
+            safe_hosts: match env_raw("SAFE_HOSTS", &get_raw) {
+                None => DEFAULT_SAFE_HOSTS.iter().map(|s| s.to_string()).collect(),
+                Some(v) => v
+                    .split(',')
+                    .map(|h| {
+                        h.trim()
+                            .trim_start_matches("*.")
+                            .trim_start_matches('.')
+                            .to_ascii_lowercase()
+                    })
+                    .filter(|h| !h.is_empty())
+                    .collect(),
             },
             vod_throttle_kbps: parse_num(get("VOD_THROTTLE_KBPS"), "VOD_THROTTLE_KBPS", 0u64)?,
             share_live: get("SHARE_LIVE_STREAMS")
@@ -330,6 +369,20 @@ mod tests {
         );
         assert_eq!(c.vod_throttle_kbps, 0);
         assert!(c.share_live);
+        assert_eq!(c.safe_hosts.len(), DEFAULT_SAFE_HOSTS.len());
+    }
+
+    #[test]
+    fn safe_hosts_override_and_empty() {
+        let mut v = BASE.to_vec();
+        v.push(("SAFE_HOSTS", " *.Example.org , .foo.net,"));
+        assert_eq!(
+            cfg(&v).unwrap().safe_hosts,
+            vec!["example.org".to_string(), "foo.net".to_string()]
+        );
+        let mut v = BASE.to_vec();
+        v.push(("SAFE_HOSTS", ""));
+        assert!(cfg(&v).unwrap().safe_hosts.is_empty());
     }
 
     #[test]

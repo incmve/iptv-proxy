@@ -34,8 +34,17 @@ async fn get_php_is_rewritten_and_cached() {
             .count(),
         2000
     );
-    // Logos stay on the provider.
-    assert!(first.contains(&format!("{}/images/7.png", e.prov.origin())));
+    // Provider logos go through the proxy (VPN).
+    assert!(
+        !first.contains(&e.prov.origin()),
+        "a provider URL reached the client"
+    );
+    assert_eq!(
+        first
+            .matches("tvg-logo=\"http://iptvproxy:8080/resource/")
+            .count(),
+        2000
+    );
 
     let second = e
         .client

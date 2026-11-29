@@ -230,8 +230,44 @@ pub async fn playlist(
         Ok(r) => r,
         Err(e) => return e.into_response(),
     };
-    let status = resp.status();
     let final_url = resp.url().clone();
+    if let Some(ch) = channel
+        && resp.status().is_success()
+    {
+        let mut origin = final_url.clone();
+        origin.set_path("/");
+        origin.set_query(None);
+        st.hls.set(ch, origin);
+    }
+    rewrite_response(st, resp, final_url, true).await
+}
+
+/// A playlist on a host the proxy doesn't know (a CDN), reached through
+/// `/resource`: every URI in it goes through `/resource` too.
+pub async fn playlist_external(st: &Shared, url: Url, headers: &HeaderMap) -> Response {
+    let resp = match stream::open(st, &st.http_api, Method::GET, url, Some(headers)).await {
+        Ok(r) => r,
+        Err(e) => return e.into_response(),
+    };
+    let final_url = resp.url().clone();
+    rewrite_response(st, resp, final_url, false).await
+}
+
+pub async fn rewrite_external_response(
+    st: &Shared,
+    resp: reqwest::Response,
+    final_url: Url,
+) -> Response {
+    rewrite_response(st, resp, final_url, false).await
+}
+
+async fn rewrite_response(
+    st: &Shared,
+    resp: reqwest::Response,
+    final_url: Url,
+    local: bool,
+) -> Response {
+    let status = resp.status();
     let mut hdrs = headers::client_response(resp.headers());
     hdrs.remove(header::CONTENT_LENGTH);
 
@@ -242,19 +278,12 @@ pub async fn playlist(
         return r;
     }
 
-    let mut origin = final_url.clone();
-    origin.set_path("/");
-    origin.set_query(None);
-    if let Some(ch) = channel {
-        st.hls.set(ch, origin);
-    }
-
     let body = match read_limited(resp, MAX_PLAYLIST).await {
         Some(b) => b,
         None => return stream::Unreachable.into_response(),
     };
     let text = String::from_utf8_lossy(&body);
-    let out = rewrite_playlist(st, &text, &final_url);
+    let out = rewrite_playlist(st, &text, &final_url, local);
 
     let mut r = Response::new(Body::from(out));
     *r.status_mut() = status;
@@ -264,38 +293,72 @@ pub async fn playlist(
     r
 }
 
-/// Rewrite every URI line of a playlist:
-/// - on the provider host or the playlist's own host -> proxy-relative path
-///   (credentials swapped), so the player asks the proxy;
-/// - on any other host -> left as is (credentials swapped if present).
-pub fn rewrite_playlist(st: &AppState, text: &str, playlist_url: &Url) -> String {
-    let base = &st.cfg.xtream_base_url;
+/// Rewrite every URI of a playlist: URI lines and `URI="..."` attributes in
+/// tags (`#EXT-X-KEY`, `#EXT-X-MAP`, `#EXT-X-MEDIA`, ...).
+///
+/// `local`: the playlist came from the provider or its load balancer. URIs on
+/// those hosts become proxy paths (`/hls/...`, `/live/...`).
+/// Everything else (and everything in a CDN playlist): safe hosts stay,
+/// provider stream URLs go to the proxy's stream routes, the rest goes
+/// through `/resource`, so over the VPN.
+pub fn rewrite_playlist(st: &AppState, text: &str, playlist_url: &Url, local: bool) -> String {
     let mut out = String::with_capacity(text.len() + 256);
     for line in text.lines() {
         let t = line.trim();
-        if t.is_empty() || t.starts_with('#') {
+        if t.is_empty() {
             out.push_str(line);
-        } else if let Ok(abs) = playlist_url.join(t) {
-            if same_origin(&abs, base) || same_origin(&abs, playlist_url) {
-                let mut p = abs.path().to_string();
-                if let Some(q) = abs.query() {
-                    p.push('?');
-                    p.push_str(q);
-                }
-                out.push_str(&String::from_utf8_lossy(
-                    &st.rewriter.rewrite_all(p.as_bytes()),
-                ));
-            } else {
-                out.push_str(&String::from_utf8_lossy(
-                    &st.rewriter.rewrite_all(t.as_bytes()),
-                ));
-            }
+        } else if t.starts_with('#') {
+            out.push_str(&rewrite_uri_attrs(st, line, playlist_url, local));
         } else {
-            out.push_str(line);
+            out.push_str(&map_uri(st, t, playlist_url, local));
         }
         out.push('\n');
     }
     out
+}
+
+fn rewrite_uri_attrs(st: &AppState, line: &str, playlist_url: &Url, local: bool) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut rest = line;
+    while let Some(i) = rest.find("URI=\"") {
+        let (head, tail) = rest.split_at(i + 5);
+        out.push_str(head);
+        match tail.find('"') {
+            Some(j) => {
+                out.push_str(&map_uri(st, &tail[..j], playlist_url, local));
+                rest = &tail[j..];
+            }
+            None => {
+                rest = tail;
+                break;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+fn map_uri(st: &AppState, raw: &str, playlist_url: &Url, local: bool) -> String {
+    let Ok(abs) = playlist_url.join(raw) else {
+        return raw.to_string();
+    };
+    let base = &st.cfg.xtream_base_url;
+    if local && (same_origin(&abs, base) || same_origin(&abs, playlist_url)) {
+        let mut p = abs.path().to_string();
+        if let Some(q) = abs.query() {
+            p.push('?');
+            p.push_str(q);
+        }
+        return String::from_utf8_lossy(&st.rewriter.rewrite_all(p.as_bytes())).into_owned();
+    }
+    match st.links.decide(abs.as_str()) {
+        // Playlist is served by the proxy, so a path is enough.
+        crate::resource::Decision::Proxy(path) => path,
+        // Safe host or provider stream URL (-> proxy stream route).
+        crate::resource::Decision::Keep => {
+            String::from_utf8_lossy(&st.rewriter.rewrite_all(abs.as_str().as_bytes())).into_owned()
+        }
+    }
 }
 
 fn same_origin(a: &Url, b: &Url) -> bool {

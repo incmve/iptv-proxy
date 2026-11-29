@@ -24,6 +24,7 @@ side-by-side test against the real provider (milestone 7).
 | `get.php`, `/iptv.m3u`, `xmltv.php` (streamed, cached) | done |
 | Catch-up (path + query style) | done |
 | VOD throttle (optional) | done |
+| Everything except `SAFE_HOSTS` over the VPN (images, EPG icons, CDN, keys) | done |
 | Connection limit | left to the provider; slots released at once (tested) |
 
 ## Run
@@ -40,7 +41,7 @@ both behind Gluetun.
 
 Same environment variables as the Go version; see [.env.example](.env.example).
 New: `PROVIDER_USER_AGENT`, `SHARE_LIVE_STREAMS`, `XMLTV_CACHE_MINUTES`,
-`CACHE_DIR`, `VOD_THROTTLE_KBPS`, `READ_IDLE_TIMEOUT`, `LOG_LEVEL`.
+`CACHE_DIR`, `VOD_THROTTLE_KBPS`, `READ_IDLE_TIMEOUT`, `SAFE_HOSTS`, `LOG_LEVEL`.
 
 ## Commands
 

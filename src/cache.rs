@@ -145,7 +145,9 @@ async fn cached(
         return api::rewritten(st, resp);
     }
 
-    let body = st.rewriter.rewrite_stream(resp.bytes_stream());
+    let body = st
+        .rewriter
+        .rewrite_stream(st.links.rewrite_stream(resp.bytes_stream()));
     let body: Body = match lock {
         Some(guard) => match tee(body, path, guard).await {
             Ok(s) => Body::from_stream(s),

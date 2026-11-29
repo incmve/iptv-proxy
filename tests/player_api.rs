@@ -101,11 +101,43 @@ async fn unknown_fields_survive_and_stream_urls_are_rewritten() {
         v[0]["direct_source"],
         format!("http://iptvproxy:8080/movie/{USER}/{PASS}/1.mkv")
     );
-    // Logos stay on the provider.
-    assert_eq!(
-        v[0]["stream_icon"],
-        format!("{}/images/a.png", e.prov.origin())
+    // Provider images go through the proxy (VPN); safe hosts stay direct.
+    let icon = v[0]["stream_icon"].as_str().unwrap();
+    assert!(
+        icon.starts_with("http://iptvproxy:8080/resource/"),
+        "{icon}"
     );
+    assert!(icon.ends_with("/a.png"));
+    assert_eq!(v[0]["backdrop"], "https://image.tmdb.org/t/p/w600/b.jpg");
+
+    // The link works: fetched through the proxy from the provider.
+    let path = icon.trim_start_matches("http://iptvproxy:8080");
+    let img = e
+        .client
+        .get(format!("{}{path}", e.base))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(img.status(), 200);
+    assert_eq!(img.headers()["content-type"], "image/png");
+    assert_eq!(img.text().await.unwrap(), "png a.png");
+}
+
+#[tokio::test]
+async fn forged_resource_links_are_refused() {
+    let e = setup().await;
+    use base64::Engine;
+    let token = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode("http://192.168.0.1/admin");
+    let r = e
+        .client
+        .get(format!(
+            "{}/resource/AAAAAAAAAAAAAAAAAAAAAA/{token}/x",
+            e.base
+        ))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 404);
 }
 
 #[tokio::test]

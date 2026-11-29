@@ -89,42 +89,11 @@ impl Rewriter {
         input: S,
     ) -> impl Stream<Item = Result<Bytes, E>> + Send + 'static
     where
-        S: Stream<Item = Result<Bytes, E>> + Send + Unpin + 'static,
+        S: Stream<Item = Result<Bytes, E>> + Send + 'static,
         E: Send + 'static,
     {
         let rw = self.clone();
-        futures_util::stream::unfold(
-            (input, BytesMut::new(), false),
-            move |(mut input, mut carry, done)| {
-                let rw = rw.clone();
-                async move {
-                    if done {
-                        return None;
-                    }
-                    loop {
-                        match input.next().await {
-                            Some(Ok(chunk)) => {
-                                carry.extend_from_slice(&chunk);
-                                let (out, rest) = rw.process(&carry, false);
-                                carry = BytesMut::from(&rest[..]);
-                                if !out.is_empty() {
-                                    return Some((Ok(Bytes::from(out)), (input, carry, false)));
-                                }
-                            }
-                            Some(Err(e)) => return Some((Err(e), (input, carry, true))),
-                            None => {
-                                let (out, _) = rw.process(&carry, true);
-                                return if out.is_empty() {
-                                    None
-                                } else {
-                                    Some((Ok(Bytes::from(out)), (input, BytesMut::new(), true)))
-                                };
-                            }
-                        }
-                    }
-                }
-            },
-        )
+        chunked(input, move |buf, last| rw.process(buf, last))
     }
 
     /// Returns (bytes safe to emit, bytes to keep for the next round).
@@ -149,6 +118,52 @@ impl Rewriter {
         out.extend_from_slice(&buf[pos..cut]);
         (out, buf[cut..].to_vec())
     }
+}
+
+/// Run a text processor over a byte stream. `process(buf, last)` returns the
+/// bytes to emit and the bytes to keep for the next round (a pattern or URL
+/// that may continue in the next chunk).
+pub fn chunked<S, E, F>(
+    input: S,
+    process: F,
+) -> impl Stream<Item = Result<Bytes, E>> + Send + 'static
+where
+    S: Stream<Item = Result<Bytes, E>> + Send + 'static,
+    E: Send + 'static,
+    F: Fn(&[u8], bool) -> (Vec<u8>, Vec<u8>) + Send + Sync + Clone + 'static,
+{
+    futures_util::stream::unfold(
+        (Box::pin(input), BytesMut::new(), false),
+        move |(mut input, mut carry, done)| {
+            let process = process.clone();
+            async move {
+                if done {
+                    return None;
+                }
+                loop {
+                    match input.next().await {
+                        Some(Ok(chunk)) => {
+                            carry.extend_from_slice(&chunk);
+                            let (out, rest) = process(&carry, false);
+                            carry = BytesMut::from(&rest[..]);
+                            if !out.is_empty() {
+                                return Some((Ok(Bytes::from(out)), (input, carry, false)));
+                            }
+                        }
+                        Some(Err(e)) => return Some((Err(e), (input, carry, true))),
+                        None => {
+                            let (out, _) = process(&carry, true);
+                            return if out.is_empty() {
+                                None
+                            } else {
+                                Some((Ok(Bytes::from(out)), (input, BytesMut::new(), true)))
+                            };
+                        }
+                    }
+                }
+            }
+        },
+    )
 }
 
 /// `http://host:port` plus, when the port is the scheme default, the forms

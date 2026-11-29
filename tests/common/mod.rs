@@ -76,7 +76,7 @@ async fn player_api(
             r#"{{"user_info":{{"username":"{PU}","password":"{PP}","message":"hi","auth":1,"status":"Active","exp_date":"1900000000","is_trial":"0","active_cons":"0","created_at":"1600000000","max_connections":"2","allowed_output_formats":["m3u8","ts"]}},"server_info":{{"url":"127.0.0.1","port":"{port}","https_port":"","server_protocol":"http","rtmp_port":"","timezone":"Europe\/Amsterdam","timestamp_now":1764260000,"time_now":"2026-11-27 18:00:00","process":true}}}}"#
         )),
         Some("get_vod_streams") => json(format!(
-            r#"[{{"num":1,"name":"Film","stream_id":1,"stream_icon":"{o}\/images\/a.png","tmdb":"603","direct_source":"{o}\/movie\/{PU}\/{PP}\/1.mkv"}}]"#
+            r#"[{{"num":1,"name":"Film","stream_id":1,"stream_icon":"{o}\/images\/a.png","backdrop":"https:\/\/image.tmdb.org\/t\/p\/w600\/b.jpg","tmdb":"603","direct_source":"{o}\/movie\/{PU}\/{PP}\/1.mkv"}}]"#
         )),
         Some("get_series_info") => {
             json(r#"{"info":{"name":"Show","tmdb":"1399"},"episodes":{}}"#.into())
@@ -210,8 +210,9 @@ async fn live(
         }
         // HLS answered directly with 200 (the Go version sent an empty body).
         "20.m3u8" => format!(
-            "#EXTM3U\n#EXTINF:4,\n20_1.ts\n#EXTINF:4,\n{}/hls/tok/20_2.ts\n#EXTINF:4,\nhttp://cdn.other/x/20_3.ts\n",
-            p.origin()
+            "#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"http://keys.other/k.bin\",IV=0x1\n#EXTINF:4,\n20_1.ts\n#EXTINF:4,\n{}/hls/tok/20_2.ts\n#EXTINF:4,\nhttp://cdn.other/x/20_3.ts\n#EXT-X-STREAM-INF:BANDWIDTH=1\n{}/cdn/v.m3u8\n",
+            p.origin(),
+            p.lb_origin()
         )
         .into_response(),
         // Relative segment requested next to the 200 playlist.
@@ -305,6 +306,35 @@ pub async fn setup_with(extra: &[(&str, &str)]) -> Env {
         .route("/streaming/timeshift.php", get(timeshift_php))
         .route("/timeshift.php", get(timeshift_php))
         .route("/movie/{u}/{p}/{id}", get(movie))
+        .route(
+            "/images/{f}",
+            get(|Path(f): Path<String>| async move {
+                ([(header::CONTENT_TYPE, "image/png")], format!("png {f}"))
+            }),
+        )
+        .route(
+            "/cdn/v.m3u8",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "application/vnd.apple.mpegurl")],
+                    "#EXTM3U\n#EXTINF:4,\nseg1.ts\n",
+                )
+            }),
+        )
+        .route(
+            "/cdn/seg1.ts",
+            get(|h: HeaderMap| async move {
+                format!(
+                    "cdn seg via {}",
+                    h.get(header::HOST)
+                        .and_then(|v| v.to_str().ok())
+                        .unwrap_or("")
+                        .split(':')
+                        .next()
+                        .unwrap_or("")
+                )
+            }),
+        )
         .route(
             "/play/{token}/{t}",
             get(|Path((t, ty)): Path<(String, String)>| async move { format!("play {t} {ty}") }),

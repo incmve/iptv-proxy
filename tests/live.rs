@@ -45,13 +45,27 @@ async fn hls_answered_with_200_keeps_its_body() {
         .unwrap();
     assert_eq!(r.status(), 200);
     let pl = r.text().await.unwrap();
-    // Relative and provider-absolute segments become proxy paths; other hosts stay.
+    // Relative and provider-absolute segments become proxy paths; everything
+    // else (CDN segment, key, CDN variant playlist) goes through /resource.
     assert!(
         pl.contains(&format!("\n/live/{USER}/{PASS}/20_1.ts\n")),
         "{pl}"
     );
     assert!(pl.contains("\n/hls/tok/20_2.ts\n"), "{pl}");
-    assert!(pl.contains("\nhttp://cdn.other/x/20_3.ts\n"), "{pl}");
+    assert!(
+        !pl.contains("cdn.other") && !pl.contains("keys.other") && !pl.contains("localhost"),
+        "{pl}"
+    );
+    assert!(
+        pl.contains("#EXT-X-KEY:METHOD=AES-128,URI=\"/resource/"),
+        "{pl}"
+    );
+    assert!(pl.contains(",IV=0x1\n"), "rest of the tag line lost: {pl}");
+    assert_eq!(
+        pl.lines().filter(|l| l.starts_with("/resource/")).count(),
+        2,
+        "{pl}"
+    );
 
     let seg = e
         .client
@@ -301,4 +315,47 @@ async fn startup_burst_does_not_drop_a_slow_starting_viewer() {
     assert!(c.len() > 50_000, "only {} packets", c.len());
     assert_eq!(c[0], 0, "start of stream missing");
     assert!(c.windows(2).all(|w| w[1] == w[0] + 1), "gap in stream");
+}
+
+#[tokio::test]
+async fn cdn_variant_playlist_and_its_segments_go_through_the_proxy() {
+    let e = setup().await;
+    let pl = e
+        .client
+        .get(format!("{}/live/{USER}/{PASS}/20.m3u8", e.base))
+        .send()
+        .await
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+    let variant = pl
+        .lines()
+        .find(|l| l.starts_with("/resource/") && l.ends_with("/v.m3u8"))
+        .unwrap()
+        .to_string();
+    let v = e
+        .client
+        .get(format!("{}{variant}", e.base))
+        .send()
+        .await
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+    let seg = v
+        .lines()
+        .find(|l| l.starts_with("/resource/"))
+        .unwrap_or_else(|| panic!("segment not proxied: {v}"))
+        .to_string();
+    let body = e
+        .client
+        .get(format!("{}{seg}", e.base))
+        .send()
+        .await
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+    assert_eq!(body, "cdn seg via localhost");
 }

@@ -9,6 +9,7 @@ pub mod catchup;
 pub mod config;
 pub mod headers;
 pub mod live;
+pub mod resource;
 pub mod rewrite;
 pub mod shared;
 pub mod stream;
@@ -38,6 +39,8 @@ pub struct AppState {
     /// read-idle timeout.
     pub http_api: reqwest::Client,
     pub rewriter: rewrite::Rewriter,
+    /// Routes every non-safe URL in answers through `/resource`.
+    pub links: resource::Links,
     /// Load-balancer host per HLS channel.
     pub hls: live::HlsOrigins,
     /// Shared live channels.
@@ -56,11 +59,13 @@ impl AppState {
             Some(std::time::Duration::from_secs(cfg.read_idle_timeout_secs)),
         )?;
         let rewriter = rewrite::Rewriter::new(&cfg);
+        let links = resource::Links::new(&cfg);
         Ok(Self {
             cfg,
             http,
             http_api,
             rewriter,
+            links,
             hls: Default::default(),
             shared: Default::default(),
             cache_locks: Default::default(),
@@ -137,6 +142,14 @@ pub fn router(state: Shared) -> Router {
         .route(
             "/streaming/timeshift.php",
             get(catchup::query_style).post(catchup::query_style),
+        )
+        .route(
+            "/resource/{sig}/{token}/{name}",
+            get(resource::handler).head(resource::handler),
+        )
+        .route(
+            "/resource/{sig}/{token}",
+            get(resource::handler).head(resource::handler),
         )
         .layer(axum::middleware::from_fn(log_rejected))
         .with_state(state)
