@@ -24,7 +24,7 @@ pub async fn player_api(State(st): State<Shared>, params: Params) -> Response {
     let action = params.get("action").unwrap_or("").to_string();
     let url = st.provider_url("player_api.php", &params);
 
-    let resp = match stream::open(&st, &st.http, Method::GET, url, None).await {
+    let resp = match stream::open(&st, &st.http_api, Method::GET, url, None).await {
         Ok(r) => r,
         Err(e) => return e.into_response(),
     };

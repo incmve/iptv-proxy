@@ -44,8 +44,14 @@ Same job, same URLs, fewer bugs. [tuliprox](https://github.com/euzu/tuliprox)
 4. **Retry only while opening a stream** (tuliprox defaults: 3 attempts, 250 ms,
    ×1.5, honour `Retry-After`, max 5 s). Once bytes flow, a drop ends the
    response and the player reconnects.
-5. **Timeouts:** 10 s connect, 30 s read-idle, no total timeout (it would cut
-   live streams and movies).
+5. **Timeouts:** 10 s connect, no total timeout (it would cut live streams
+   and movies). A 30 s read-idle timeout (`READ_IDLE_TIMEOUT`) only on answers
+   the proxy reads itself at full speed (API, playlists, EPG, shared live).
+   **Not** on movies, series, catch-up and segments: there the timer also ran
+   while the player was paused and cut the movie off after a pause longer
+   than 30 s (found in testing, `tests/pause.rs`). A dead provider shows up
+   as a stall to the player, which reconnects itself; TCP keepalive (60 s)
+   cleans up a provider that vanished during a pause.
 6. **Provider User-Agent:** fixed (`PROVIDER_USER_AGENT`, default `iptv-proxy`)
    for the proxy's own API calls; streams forward the player's User-Agent.
 7. **Unknown `player_api` actions are passed through**, not answered with the
@@ -144,5 +150,10 @@ second one doesn't use the second provider slot.
 - A cached playlist/EPG download is shared: requests that arrive while the
   first one downloads wait for it to finish.
 - On stop, open streams get 5 seconds, then the process exits.
+- A paused movie keeps its provider connection open (one of the provider's
+  slots) for the whole pause, as with the Go version. If the provider closes
+  it meanwhile, the player has to reconnect on resume.
+- A shared live channel can't wait for a paused viewer: after ~32 MB of lag
+  (~30 s HD) the viewer is dropped and reconnects at the live point.
 
 Dropped: proxy-side connection limiting (the provider enforces its limit).

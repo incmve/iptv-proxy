@@ -6,25 +6,35 @@ use reqwest::{Client, redirect};
 
 /// Upper bound to establish a TCP/TLS connection to the provider.
 pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
-/// A provider socket that sends nothing for this long is considered dead.
-/// Only counts while we are actually waiting for data: a paused player stops
-/// reading, so no read is pending and this timer does not run.
-pub const READ_IDLE_TIMEOUT: Duration = Duration::from_secs(30);
+/// TCP keepalive on provider connections, so a connection to a provider
+/// that vanished while the player was paused is still cleaned up.
+pub const TCP_KEEPALIVE: Duration = Duration::from_secs(60);
 
-/// One shared client = one connection pool (the Go version's FD-leak lesson).
-///
+/// One client = one connection pool (the Go version's FD-leak lesson).
 /// No total request timeout: that would cut live streams and long movies.
-pub fn build(user_agent: &str) -> reqwest::Result<Client> {
-    Client::builder()
+///
+/// `read_idle_timeout`:
+/// - `None` for streams the *player* consumes at its own pace (movies,
+///   series, catch-up, segments). The timer would also run while the player
+///   is paused, and cut the movie after the pause (tested: 45 s pause broke
+///   playback with a 30 s timeout). A dead provider shows as a stall to the
+///   player, which reconnects itself.
+/// - `Some(..)` for requests the proxy reads at full speed itself (API,
+///   playlists, EPG, shared live): there a silent provider really is dead.
+pub fn build(user_agent: &str, read_idle_timeout: Option<Duration>) -> reqwest::Result<Client> {
+    let mut b = Client::builder()
         .user_agent(user_agent)
         .connect_timeout(CONNECT_TIMEOUT)
-        .read_timeout(READ_IDLE_TIMEOUT)
+        .tcp_keepalive(TCP_KEEPALIVE)
         .pool_idle_timeout(Duration::from_secs(90))
         .pool_max_idle_per_host(10)
         // Providers commonly 302 a stream to a load-balancer host. reqwest
         // drops sensitive headers when a redirect changes host.
-        .redirect(redirect::Policy::limited(5))
-        .build()
+        .redirect(redirect::Policy::limited(5));
+    if let Some(t) = read_idle_timeout {
+        b = b.read_timeout(t);
+    }
+    b.build()
 }
 
 /// Remove every known secret from a string before it is logged.

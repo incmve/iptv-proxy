@@ -40,7 +40,7 @@ both behind Gluetun.
 
 Same environment variables as the Go version; see [.env.example](.env.example).
 New: `PROVIDER_USER_AGENT`, `SHARE_LIVE_STREAMS`, `XMLTV_CACHE_MINUTES`,
-`CACHE_DIR`, `VOD_THROTTLE_KBPS`, `LOG_LEVEL`.
+`CACHE_DIR`, `VOD_THROTTLE_KBPS`, `READ_IDLE_TIMEOUT`, `LOG_LEVEL`.
 
 ## Commands
 

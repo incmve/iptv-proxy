@@ -179,7 +179,7 @@ pub async fn serve(st: &Shared, id: &str, url: Url, client_headers: &HeaderMap) 
         return respond(&ch, prefix, rx);
     }
 
-    let resp = match stream::open(st, &st.http, Method::GET, url, Some(client_headers)).await {
+    let resp = match stream::open(st, &st.http_api, Method::GET, url, Some(client_headers)).await {
         Ok(r) => r,
         Err(e) => return e.into_response(),
     };

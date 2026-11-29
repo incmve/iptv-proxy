@@ -226,7 +226,7 @@ pub async fn playlist(
     channel: Option<&str>,
     headers: &HeaderMap,
 ) -> Response {
-    let resp = match stream::open(st, &st.http, Method::GET, url, Some(headers)).await {
+    let resp = match stream::open(st, &st.http_api, Method::GET, url, Some(headers)).await {
         Ok(r) => r,
         Err(e) => return e.into_response(),
     };

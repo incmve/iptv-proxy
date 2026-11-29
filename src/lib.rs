@@ -31,8 +31,12 @@ pub use config::Config;
 
 pub struct AppState {
     pub cfg: Config,
-    /// Follows provider redirects (streams, API).
+    /// Streams the player consumes at its own pace: no read timeout, so a
+    /// paused movie survives the pause.
     pub http: reqwest::Client,
+    /// Answers the proxy reads itself (API, playlists, EPG, shared live):
+    /// read-idle timeout.
+    pub http_api: reqwest::Client,
     pub rewriter: rewrite::Rewriter,
     /// Load-balancer host per HLS channel.
     pub hls: live::HlsOrigins,
@@ -46,11 +50,16 @@ pub type Shared = Arc<AppState>;
 
 impl AppState {
     pub fn new(cfg: Config) -> reqwest::Result<Self> {
-        let http = upstream::build(&cfg.provider_user_agent)?;
+        let http = upstream::build(&cfg.provider_user_agent, None)?;
+        let http_api = upstream::build(
+            &cfg.provider_user_agent,
+            Some(std::time::Duration::from_secs(cfg.read_idle_timeout_secs)),
+        )?;
         let rewriter = rewrite::Rewriter::new(&cfg);
         Ok(Self {
             cfg,
             http,
+            http_api,
             rewriter,
             hls: Default::default(),
             shared: Default::default(),

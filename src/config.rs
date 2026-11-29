@@ -67,6 +67,10 @@ pub struct Config {
     pub xmltv_cache_minutes: u64,
     /// Where cached playlists/EPG are kept (`CACHE_DIR`).
     pub cache_dir: std::path::PathBuf,
+    /// Seconds without data before the proxy gives up on a provider answer it
+    /// reads itself (API, playlists, EPG, shared live) (`READ_IDLE_TIMEOUT`,
+    /// default 30). Never applied to movies/series/catch-up/segments.
+    pub read_idle_timeout_secs: u64,
     /// Share one provider connection per live MPEG-TS channel
     /// (`SHARE_LIVE_STREAMS`, default on).
     pub share_live: bool,
@@ -184,6 +188,19 @@ impl Config {
             cache_dir: get("CACHE_DIR")
                 .map(Into::into)
                 .unwrap_or_else(|| std::env::temp_dir().join("iptv-proxy")),
+            read_idle_timeout_secs: match parse_num(
+                get("READ_IDLE_TIMEOUT"),
+                "READ_IDLE_TIMEOUT",
+                30u64,
+            )? {
+                0 => {
+                    return Err(ConfigError::Invalid {
+                        name: "READ_IDLE_TIMEOUT",
+                        reason: "must be at least 1".into(),
+                    });
+                }
+                n => n,
+            },
             vod_throttle_kbps: parse_num(get("VOD_THROTTLE_KBPS"), "VOD_THROTTLE_KBPS", 0u64)?,
             share_live: get("SHARE_LIVE_STREAMS")
                 .map(|v| parse_bool(Some(v)))

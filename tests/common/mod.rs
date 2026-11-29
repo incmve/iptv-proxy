@@ -263,9 +263,20 @@ async fn timeshift_php(Query(q): Query<HashMap<String, String>>) -> Response {
     .into_response()
 }
 
-async fn movie(Path((u, pw, _id)): Path<(String, String, String)>) -> Response {
+async fn movie(Path((u, pw, id)): Path<(String, String, String)>) -> Response {
     if u != PU || pw != PP {
         return StatusCode::FORBIDDEN.into_response();
+    }
+    if id == "big.mkv" {
+        // 100 MB, streamed: far more than socket buffers hold, so a paused
+        // player really stops the proxy reading from the provider.
+        let s = futures_util::stream::iter(0..1600)
+            .map(|_| Ok::<_, std::io::Error>(Bytes::from(vec![0u8; 65536])));
+        return (
+            [(header::CONTENT_LENGTH, (1600 * 65536).to_string())],
+            Body::from_stream(s),
+        )
+            .into_response();
     }
     vec![0u8; 2_000_000].into_response()
 }
