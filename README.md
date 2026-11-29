@@ -24,7 +24,7 @@ side-by-side test against the real provider (milestone 7).
 | `get.php`, `/iptv.m3u`, `xmltv.php` (streamed, cached) | done |
 | Catch-up (path + query style) | done |
 | VOD throttle (optional) | done |
-| Everything except `SAFE_HOSTS` over the VPN (images, EPG icons, CDN, keys) | done |
+| Everything over the VPN, incl. images, EPG icons, CDN, keys (`SAFE_HOSTS` optional) | done |
 | Connection limit | left to the provider; slots released at once (tested) |
 
 ## Run

@@ -335,8 +335,15 @@ mod tests {
     use super::*;
     use std::collections::HashMap;
 
+    /// Links with the old safe-host list, to test the SAFE_HOSTS option.
     fn links() -> Links {
-        let env: HashMap<&str, &str> = HashMap::from([
+        links_with(Some(
+            "image.tmdb.org,m.media-amazon.com,tvmeter.nl,filmvandaag.nl,moviemeter.nl,wikimedia.org,thetvdb.com,logos-world.net,motorsport.com,s-bol.com,smartvod.com",
+        ))
+    }
+
+    fn links_with(safe: Option<&str>) -> Links {
+        let mut env: HashMap<&str, &str> = HashMap::from([
             ("USER", "test"),
             ("PASSWORD", "testpassword"),
             ("HOSTNAME", "iptvproxy"),
@@ -346,6 +353,9 @@ mod tests {
                 "http://prov.example:8000/get.php?username=provuser&password=provpass",
             ),
         ]);
+        if let Some(v) = safe {
+            env.insert("SAFE_HOSTS", v);
+        }
         Links::new(&Config::from_lookup(|k| env.get(k).map(|v| v.to_string())).unwrap())
     }
 
@@ -373,6 +383,26 @@ mod tests {
         ] {
             assert!(matches!(l.decide(u), Decision::Proxy(_)), "{u}");
         }
+    }
+
+    #[test]
+    fn default_sends_everything_over_the_vpn_even_tmdb() {
+        let l = links_with(None);
+        for u in [
+            "https://image.tmdb.org/t/p/w600/a.jpg",
+            "https://upload.wikimedia.org/x.png",
+        ] {
+            assert!(matches!(l.decide(u), Decision::Proxy(_)), "{u}");
+        }
+        // Own links and provider streams are still left to the rewriter.
+        assert_eq!(
+            l.decide("http://iptvproxy:8081/movie/test/testpassword/1.mkv"),
+            Decision::Keep
+        );
+        assert_eq!(
+            l.decide("http://prov.example:8000/live/provuser/provpass/5.ts"),
+            Decision::Keep
+        );
     }
 
     #[test]

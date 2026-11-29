@@ -68,18 +68,15 @@ Same job, same URLs, fewer bugs. [tuliprox](https://github.com/euzu/tuliprox)
 12. **Logs never contain credentials** (provider user/password, proxy password).
     Values shorter than 3 characters are not redacted.
    Logs are plain text (no colour codes) when not on a terminal.
-13. **Everything over the VPN except safe hosts.** Every URL in an answer
+13. **Everything over the VPN, no exceptions.** Every URL in an answer
     (player_api JSON, get.php, xmltv, m3u8 lines and `URI="..."` attributes)
-    that is not the proxy itself, not a provider stream URL and not on a
-    `SAFE_HOSTS` domain is replaced by `/resource/<sig>/<token>/<name>`, which
+    that is not the proxy itself or a provider stream URL is replaced by `/resource/<sig>/<token>/<name>`, which
     the proxy fetches over the VPN: provider panel images, EPG icons, CDN
     segments and playlists, HLS keys, direct links. `token` is the URL with the
     provider credentials replaced by placeholders (so a client can't read them);
     `sig` is an HMAC with the proxy password, so the proxy only fetches links
-    it made (no open proxy into the LAN). Default safe hosts: image.tmdb.org,
-    m.media-amazon.com, tvmeter.nl, filmvandaag.nl, moviemeter.nl,
-    wikimedia.org, thetvdb.com, logos-world.net, motorsport.com, s-bol.com,
-    smartvod.com (each with subdomains). Scan speed: ~0.25 s for 22 MB / 100k
+    it made (no open proxy into the LAN). `SAFE_HOSTS` can exempt domains (and
+    their subdomains); default: none. Scan speed: ~0.25 s for 22 MB / 100k
     URLs.
 14. **Health:** `/health` never touches the provider. The image has no shell;
     `iptv-proxy healthcheck` does the Docker check.

@@ -108,7 +108,12 @@ async fn unknown_fields_survive_and_stream_urls_are_rewritten() {
         "{icon}"
     );
     assert!(icon.ends_with("/a.png"));
-    assert_eq!(v[0]["backdrop"], "https://image.tmdb.org/t/p/w600/b.jpg");
+    // Default: no safe hosts, so tmdb goes through the proxy too.
+    let backdrop = v[0]["backdrop"].as_str().unwrap();
+    assert!(
+        backdrop.starts_with("http://iptvproxy:8080/resource/"),
+        "{backdrop}"
+    );
 
     // The link works: fetched through the proxy from the provider.
     let path = icon.trim_start_matches("http://iptvproxy:8080");
@@ -187,4 +192,24 @@ async fn provider_gets_its_own_credentials_and_client_params() {
     assert_eq!(q["username"], PU);
     assert_eq!(q["password"], PP);
     assert_eq!(q["category_id"], "12");
+}
+
+#[tokio::test]
+async fn safe_hosts_setting_keeps_listed_hosts_direct() {
+    let e = setup_with(&[("SAFE_HOSTS", "image.tmdb.org")]).await;
+    let text = e
+        .client
+        .get(format!(
+            "{}/player_api.php?username={USER}&password={PASS}&action=get_vod_streams",
+            e.base
+        ))
+        .send()
+        .await
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+    let v: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(v[0]["backdrop"], "https://image.tmdb.org/t/p/w600/b.jpg");
+    assert!(v[0]["stream_icon"].as_str().unwrap().contains("/resource/"));
 }

@@ -71,10 +71,9 @@ pub struct Config {
     /// reads itself (API, playlists, EPG, shared live) (`READ_IDLE_TIMEOUT`,
     /// default 30). Never applied to movies/series/catch-up/segments.
     pub read_idle_timeout_secs: u64,
-    /// Hosts clients may contact directly (images on well-known sites).
-    /// Every other URL in an answer is routed through the proxy, so it goes
-    /// over the VPN (`SAFE_HOSTS`, comma-separated; a name also covers its
-    /// subdomains; empty = nothing is safe).
+    /// Hosts clients may contact directly (`SAFE_HOSTS`, comma-separated; a
+    /// name also covers its subdomains). Default: none, so every URL in an
+    /// answer is routed through the proxy, over the VPN.
     pub safe_hosts: Vec<String>,
     /// Share one provider connection per live MPEG-TS channel
     /// (`SHARE_LIVE_STREAMS`, default on).
@@ -88,21 +87,6 @@ pub enum ConfigError {
     #[error("{name} has an invalid value: {reason}")]
     Invalid { name: &'static str, reason: String },
 }
-
-/// Image hosts clients may load directly (also their subdomains).
-pub const DEFAULT_SAFE_HOSTS: &[&str] = &[
-    "image.tmdb.org",
-    "m.media-amazon.com",
-    "tvmeter.nl",
-    "filmvandaag.nl",
-    "moviemeter.nl",
-    "wikimedia.org",
-    "thetvdb.com",
-    "logos-world.net",
-    "motorsport.com",
-    "s-bol.com",
-    "smartvod.com",
-];
 
 /// Set-but-empty is different from unset (`SAFE_HOSTS=` = nothing is safe).
 fn env_raw(name: &str, get: &impl Fn(&str) -> Option<String>) -> Option<String> {
@@ -228,7 +212,8 @@ impl Config {
                 n => n,
             },
             safe_hosts: match env_raw("SAFE_HOSTS", &get_raw) {
-                None => DEFAULT_SAFE_HOSTS.iter().map(|s| s.to_string()).collect(),
+                // Default: nothing is safe, everything goes over the VPN.
+                None => Vec::new(),
                 Some(v) => v
                     .split(',')
                     .map(|h| {
@@ -369,7 +354,10 @@ mod tests {
         );
         assert_eq!(c.vod_throttle_kbps, 0);
         assert!(c.share_live);
-        assert_eq!(c.safe_hosts.len(), DEFAULT_SAFE_HOSTS.len());
+        assert!(
+            c.safe_hosts.is_empty(),
+            "default must send everything over the VPN"
+        );
     }
 
     #[test]
