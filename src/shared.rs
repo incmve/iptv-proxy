@@ -28,8 +28,16 @@ use crate::{Shared, headers, stream};
 
 /// Recent data kept for joiners.
 pub const RING_BYTES: usize = 1024 * 1024;
-/// Chunks a player may fall behind before it is dropped.
-pub const LAG_CHUNKS: usize = 1024;
+/// Provider data is bundled into blocks of this size before it goes to the
+/// viewers. Providers send many tiny chunks (1-2 KB), especially in the
+/// fast-start burst; counting lag in those would drop a viewer that is just
+/// starting up (seen on the real provider: dropped after 0.5 s).
+pub const BLOCK_BYTES: usize = 64 * 1024;
+/// A partly filled block is sent after this long, so live latency stays low.
+const BLOCK_MAX_WAIT: Duration = Duration::from_millis(50);
+/// Blocks a player may fall behind before it is dropped:
+/// 512 x 64 KB = 32 MB, about 30 s of HD.
+pub const LAG_BLOCKS: usize = 512;
 /// How often the provider task checks whether anyone is still watching when
 /// no data arrives.
 const IDLE_CHECK: Duration = Duration::from_millis(250);
@@ -182,7 +190,7 @@ pub async fn serve(st: &Shared, id: &str, url: Url, client_headers: &HeaderMap) 
 
     let mut hdrs = headers::client_response(resp.headers());
     hdrs.remove(header::CONTENT_LENGTH);
-    let (tx, rx) = broadcast::channel(LAG_CHUNKS);
+    let (tx, rx) = broadcast::channel(LAG_BLOCKS);
     let ch = Arc::new(Channel {
         id: key.clone(),
         tx,
@@ -202,14 +210,27 @@ pub async fn serve(st: &Shared, id: &str, url: Url, client_headers: &HeaderMap) 
 async fn pump(ch: Arc<Channel>, resp: reqwest::Response, st: Shared) {
     let mut body = resp.bytes_stream();
     let mut tick = tokio::time::interval(IDLE_CHECK);
+    let mut block = BytesMut::with_capacity(BLOCK_BYTES);
+    // When the oldest byte in `block` arrived; `None` while empty.
+    let mut block_since: Option<tokio::time::Instant> = None;
     loop {
         if ch.tx.receiver_count() == 0 {
             tracing::info!("live {}: last viewer left, closing provider stream", ch.id);
             break;
         }
+        let flush_at = block_since.map(|t| t + BLOCK_MAX_WAIT);
         tokio::select! {
             next = body.next() => match next {
-                Some(Ok(chunk)) => ch.push(chunk),
+                Some(Ok(chunk)) => {
+                    if block.is_empty() {
+                        block_since = Some(tokio::time::Instant::now());
+                    }
+                    block.extend_from_slice(&chunk);
+                    if block.len() >= BLOCK_BYTES {
+                        ch.push(block.split().freeze());
+                        block_since = None;
+                    }
+                }
                 Some(Err(e)) => {
                     tracing::warn!("live {}: provider stream error: {}", ch.id, st.redact(&e.to_string()));
                     break;
@@ -219,8 +240,15 @@ async fn pump(ch: Arc<Channel>, resp: reqwest::Response, st: Shared) {
                     break;
                 }
             },
+            _ = async { tokio::time::sleep_until(flush_at.unwrap()).await }, if flush_at.is_some() => {
+                ch.push(block.split().freeze());
+                block_since = None;
+            }
             _ = tick.tick() => {}
         }
+    }
+    if !block.is_empty() {
+        ch.push(block.split().freeze());
     }
     ch.close();
     // `body` (and with it the provider connection) is dropped here.
@@ -236,7 +264,10 @@ fn respond(ch: &Arc<Channel>, prefix: Bytes, rx: broadcast::Receiver<Bytes>) -> 
         match rx.recv().await {
             Ok(b) => Some((Ok(b), (None, rx, id))),
             Err(broadcast::error::RecvError::Lagged(n)) => {
-                tracing::warn!("live {id}: viewer fell {n} chunks behind, dropping it");
+                tracing::warn!(
+                    "live {id}: viewer fell {n} blocks (~{} MB) behind, dropping it",
+                    n as usize * BLOCK_BYTES / (1024 * 1024)
+                );
                 None
             }
             Err(broadcast::error::RecvError::Closed) => None,

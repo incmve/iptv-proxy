@@ -164,6 +164,26 @@ fn endless_ts(p: Arc<Provider>) -> Body {
 
 use futures_util::StreamExt;
 
+/// 50000 single-packet chunks at once (~9.4 MB burst, more than socket buffers hold), then a steady stream
+/// of single packets. Counter continues across both.
+fn burst_ts(p: Arc<Provider>) -> Body {
+    p.live_open.fetch_add(1, Ordering::SeqCst);
+    p.live_opened_total.fetch_add(1, Ordering::SeqCst);
+    let g = LiveGuard(p);
+    let pkt = |n: u32| {
+        let mut pkt = [0xffu8; 188];
+        pkt[0] = 0x47;
+        pkt[4..8].copy_from_slice(&n.to_be_bytes());
+        Ok::<_, std::io::Error>(Bytes::copy_from_slice(&pkt))
+    };
+    let burst = futures_util::stream::iter((0..50_000u32).map(pkt));
+    let steady = futures_util::stream::unfold((g, 50_000u32), move |(g, n)| async move {
+        tokio::time::sleep(Duration::from_millis(1)).await;
+        Some((pkt(n), (g, n + 1)))
+    });
+    Body::from_stream(burst.chain(steady))
+}
+
 async fn live(
     State(p): State<Arc<Provider>>,
     Path((u, pw, id)): Path<(String, String, String)>,
@@ -201,6 +221,8 @@ async fn live(
         "30_1.ts" if q.get("token").map(String::as_str) == Some("xyz") => "seg 30_1 with token".into_response(),
         "30_1.ts" => StatusCode::FORBIDDEN.into_response(),
         "404.ts" => StatusCode::NOT_FOUND.into_response(),
+        // Like a real provider: a fast-start burst of many tiny chunks.
+        "77.ts" => ([(header::CONTENT_TYPE, "video/mp2t")], burst_ts(p)).into_response(),
         _ => {
             *p.last_live_ua.lock().unwrap() =
                 h.get(header::USER_AGENT).and_then(|v| v.to_str().ok()).unwrap_or("").to_string();

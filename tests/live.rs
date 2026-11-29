@@ -287,3 +287,18 @@ async fn segment_query_token_is_passed_on() {
     assert_eq!(seg.status(), 200);
     assert_eq!(seg.text().await.unwrap(), "seg 30_1 with token");
 }
+
+/// Regression (real provider, 2026-11-29): a fast-start burst of tiny chunks
+/// made a single viewer "fall behind" and get dropped after 0.5 s.
+#[tokio::test]
+async fn startup_burst_does_not_drop_a_slow_starting_viewer() {
+    let e = setup().await;
+    let (mut a, ba) = player(&e.base, &format!("/live/{USER}/{PASS}/77.ts")).await;
+    // Player is busy starting its decoder and doesn't read for a moment.
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let got = read_more(&mut a, ba, 9_600_000).await;
+    let c = counters(&got);
+    assert!(c.len() > 50_000, "only {} packets", c.len());
+    assert_eq!(c[0], 0, "start of stream missing");
+    assert!(c.windows(2).all(|w| w[1] == w[0] + 1), "gap in stream");
+}
