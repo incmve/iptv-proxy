@@ -19,8 +19,8 @@ docker compose up -d
 
 Image: `incmve/iptv-proxy:latest` (or a fixed version, e.g. `:4.0.1`).
 
-Still on the old Go version (3.x)? Its code is on the
-[`go` branch](https://github.com/incmve/iptv-proxy/tree/go).
+Still on the old Go version (3.x)? Use image `incmve/iptv-proxy:go`; the code
+is on the [`go` branch](https://github.com/incmve/iptv-proxy/tree/go).
 
 ## Settings
 
