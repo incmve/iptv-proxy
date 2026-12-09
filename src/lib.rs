@@ -1,6 +1,6 @@
 //! iptv-proxy (Rust): an Xtream Codes reverse proxy.
 //!
-//! See docs/DESIGN.md for scope, decisions and milestones.
+//! See README.md.
 
 pub mod api;
 pub mod auth;

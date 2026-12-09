@@ -97,14 +97,11 @@ fn env_raw(name: &str, get: &impl Fn(&str) -> Option<String>) -> Option<String> 
 /// Variables from the Go version that this version deliberately ignores.
 const IGNORED: &[(&str, &str)] = &[
     ("GIN_MODE", "Go-only (web framework)"),
-    (
-        "BUFFER_ENABLED",
-        "live buffering is not ported; see docs/DESIGN.md",
-    ),
+    ("BUFFER_ENABLED", "live buffering is not ported"),
     ("BUFFER_DURATION", "live buffering is not ported"),
     ("BUFFER_MAX_MEMORY", "live buffering is not ported"),
     ("BUFFER_PRELOAD", "live buffering is not ported"),
-    ("CUSTOM_ENDPOINT", "dropped; see docs/DESIGN.md"),
+    ("CUSTOM_ENDPOINT", "no longer supported"),
     ("CUSTOM_ID", "M3U-file mode is dropped"),
     (
         "XTREAM_API_GET",
