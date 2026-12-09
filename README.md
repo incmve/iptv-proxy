@@ -1,5 +1,10 @@
 # iptv-proxy
 
+> **Independent project.** This repository started as a fork of
+> [pierre-emmanuelJ/iptv-proxy](https://github.com/pierre-emmanuelJ/iptv-proxy)
+> (Go). Since 4.0 it is a separate project, rewritten from scratch in Rust,
+> and shares no code with the original. The old Go version is on the `go` branch.
+
 Proxy for an Xtream Codes IPTV provider. Apps (TiviMate, Jellyfin, M3Usort)
 connect to the proxy; the proxy connects to the provider through Gluetun, so
 the provider only ever sees the VPN address.
