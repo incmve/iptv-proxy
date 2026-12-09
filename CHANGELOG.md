@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.0.1
+
+- Security: dependencies updated; `serde_json` 1.0.157 fixes a stack overflow on deeply nested JSON from the provider (RUSTSEC-2026-0650) and two other advisories
+
 ## 4.0.0
 
 Rewritten in Rust; replaces the Go proxy (3.x, now on the `go` branch).

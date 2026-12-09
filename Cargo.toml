@@ -1,6 +1,6 @@
 [package]
 name = "iptv-proxy"
-version = "4.0.0"
+version = "4.0.1"
 edition = "2024"
 description = "Xtream Codes / M3U reverse proxy (Rust rewrite of incmve/iptv-proxy)"
 license = "GPL-3.0-or-later"
