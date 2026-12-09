@@ -1,10 +1,13 @@
-name: Docker Image CI
+name: Docker Image CI (Go)
 
+# Old Go version (3.x). Always builds incmve/iptv-proxy:go, never latest:
+# latest is the Rust version on main.
 on:
   push:
-    branches: [ "master", "beta" ]
+    branches: [ "go" ]
   pull_request:
-    branches: [ "master", "beta" ]
+    branches: [ "go" ]
+  workflow_dispatch:
 
 jobs:
   build:
@@ -16,17 +19,9 @@ jobs:
       with:
        username: ${{ secrets.DOCKERHUB_USERNAME }}
        password: ${{ secrets.DOCKERHUB_TOKEN }}
-    - name: Set Docker tag
-      id: tag
-      run: |
-        if [ "${{ github.ref_name }}" = "master" ]; then
-          echo "tag=incmve/iptv-proxy:latest" >> $GITHUB_OUTPUT
-        else
-          echo "tag=incmve/iptv-proxy:${{ github.ref_name }}" >> $GITHUB_OUTPUT
-        fi
     - name: Build and push to dockerhub
       uses: docker/build-push-action@v7
       with:
        context: .
-       push: ${{ github.event_name == 'push' }}
-       tags: ${{ steps.tag.outputs.tag }}
+       push: ${{ github.event_name != 'pull_request' }}
+       tags: incmve/iptv-proxy:go

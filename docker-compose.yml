@@ -39,7 +39,7 @@ services:
         hard: 65536
 
   iptv-proxy:
-    image: incmve/iptv-proxy
+    image: incmve/iptv-proxy:go
     container_name: iptv-proxy
     volumes:
       # If your are using local m3u file instead of m3u remote file
