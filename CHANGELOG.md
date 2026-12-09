@@ -6,7 +6,7 @@
 
 ## 4.0.0
 
-Rewritten in Rust; replaces the Go proxy (3.x, now on the `go` branch).
+Rewritten in Rust; replaces the Go proxy (3.x).
 
 - Live TV, movies, series, catch-up, EPG and playlists
 - Provider answers passed on unchanged (fields the Go version dropped, such as `tmdb`, now arrive)

@@ -1,15 +1,10 @@
 # iptv-proxy
 
-> **Independent project.** This repository started as a fork of
-> [pierre-emmanuelJ/iptv-proxy](https://github.com/pierre-emmanuelJ/iptv-proxy)
-> (Go). Since 4.0 it is a separate project, rewritten from scratch in Rust,
-> and shares no code with the original. The old Go version is on the `go` branch.
+Proxy for an Xtream Codes IPTV provider, written in Rust. Apps (TiviMate,
+Jellyfin, M3Usort) connect to the proxy; the proxy connects to the provider
+through Gluetun, so the provider only ever sees the VPN address.
 
-Proxy for an Xtream Codes IPTV provider. Apps (TiviMate, Jellyfin, M3Usort)
-connect to the proxy; the proxy connects to the provider through Gluetun, so
-the provider only ever sees the VPN address.
-
-- Same URLs and settings as the Go version: a drop-in replacement.
+- Same URLs and settings as the old Go iptv-proxy (3.x): a drop-in replacement.
 - Provider answers are passed on unchanged; only addresses and credentials are
   swapped for the proxy's.
 - Every link in those answers (images, EPG icons, CDN, keys) points back at
@@ -22,8 +17,7 @@ cp .env.example .env   # fill it in
 docker compose up -d
 ```
 
-Image: `incmve/iptv-proxy:latest` (or a fixed version, e.g. `:4.0.0`).
-The old Go version is on the `go` branch.
+Image: `incmve/iptv-proxy:latest` (or a fixed version, e.g. `:4.0.1`).
 
 ## Settings
 
