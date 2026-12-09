@@ -30,7 +30,7 @@ services:
         hard: 65536
 
   iptv-proxy:
-    image: incmve/iptv-proxy:rust
+    image: incmve/iptv-proxy:latest
     container_name: iptv-proxy
     restart: unless-stopped
     environment:

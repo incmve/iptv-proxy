@@ -1,4 +1,4 @@
-# iptv-proxy (Rust)
+# iptv-proxy
 
 Proxy for an Xtream Codes IPTV provider. Apps (TiviMate, Jellyfin, M3Usort)
 connect to the proxy; the proxy connects to the provider through Gluetun, so
@@ -17,7 +17,8 @@ cp .env.example .env   # fill it in
 docker compose up -d
 ```
 
-Image: `incmve/iptv-proxy:rust`.
+Image: `incmve/iptv-proxy:latest` (or a fixed version, e.g. `:4.0.0`).
+The old Go version is on the `go` branch.
 
 ## Settings
 
@@ -42,6 +43,12 @@ Optional:
   EPG source or the provider login entered directly bypasses it.
 - The provider's connection limit applies as usual; the proxy frees a
   connection as soon as an app stops.
+
+## Versions
+
+Set the version in `Cargo.toml`, add it to `CHANGELOG.md`, push to `main`:
+CI builds `latest` and the version, and creates the tag and release.
+The `beta` branch builds `:beta`.
 
 ## License
 

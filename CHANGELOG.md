@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.1.0
+## 4.0.0
 
-First Rust version, replaces the Go proxy.
+Rewritten in Rust; replaces the Go proxy (3.x, now on the `go` branch).
 
 - Live TV, movies, series, catch-up, EPG and playlists
 - Provider answers passed on unchanged (fields the Go version dropped, such as `tmdb`, now arrive)
