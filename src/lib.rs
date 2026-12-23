@@ -152,14 +152,17 @@ pub fn router(state: Shared) -> Router {
             "/resource/{sig}/{token}",
             get(resource::handler).head(resource::handler),
         )
-        .layer(axum::middleware::from_fn(log_rejected))
+        .layer(axum::middleware::from_fn(client_log))
         .with_state(state)
 }
 
-/// Log every rejected login (wrong proxy username/password) with the client
-/// IP and the endpoint. Only the first path segment is logged: stream paths
-/// carry the credentials that were tried.
-async fn log_rejected(req: axum::extract::Request, next: axum::middleware::Next) -> Response {
+/// Every log line written while handling a request carries the client IP
+/// (`client{ip=…}:`), so the log shows which device uses a connection.
+/// Also logs every rejected login (wrong proxy username/password) with the
+/// endpoint. Only the first path segment is logged: stream paths carry the
+/// credentials that were tried.
+async fn client_log(req: axum::extract::Request, next: axum::middleware::Next) -> Response {
+    use tracing::Instrument;
     let ip = req
         .extensions()
         .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
@@ -173,11 +176,18 @@ async fn log_rejected(req: axum::extract::Request, next: axum::middleware::Next)
         .next()
         .unwrap_or("")
         .to_string();
-    let resp = next.run(req).await;
-    if resp.status() == StatusCode::UNAUTHORIZED {
-        tracing::warn!("rejected {ip}: wrong proxy username or password on /{endpoint}");
+    // ERROR level so the span (and the IP) stays on every line whatever
+    // LOG_LEVEL is; the level of a span only decides when it is recorded.
+    let span = tracing::error_span!("client", ip = %ip);
+    async move {
+        let resp = next.run(req).await;
+        if resp.status() == StatusCode::UNAUTHORIZED {
+            tracing::warn!("rejected: wrong proxy username or password on /{endpoint}");
+        }
+        resp
     }
-    resp
+    .instrument(span)
+    .await
 }
 
 /// Liveness only: never touches the provider, so the Docker healthcheck can't

@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.1.0
+
+- Log lines show which device made the request (`client{ip=…}`), so you can see who is using a provider connection
+
 ## 4.0.1
 
 - Security: dependencies updated; `serde_json` 1.0.157 fixes a stack overflow on deeply nested JSON from the provider (RUSTSEC-2026-0650) and two other advisories
